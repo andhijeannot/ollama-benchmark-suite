@@ -1,0 +1,309 @@
+{
+  "metadata": {
+    "version": "1.0.0",
+    "created": "2026-03-16",
+    "description": "Benchmark prompts tailored to DevOps, K8s, multi-language coding, and AWS solution engineering workflows",
+    "scoring": "Each prompt has an 'eval' block with criteria and expected signals for automated + manual grading"
+  },
+  "categories": {
+    "kubernetes": {
+      "weight": 0.20,
+      "description": "Kubernetes manifests, debugging, Helm, and cluster operations",
+      "prompts": [
+        {
+          "id": "k8s-01",
+          "name": "Debug CrashLoopBackOff",
+          "prompt": "A pod is in CrashLoopBackOff. The logs show 'exec /app/server: exec format error'. The Dockerfile uses 'FROM golang:1.22 AS builder' and 'RUN go build -o /app/server .', then 'FROM alpine:3.19'. The deployment targets linux/amd64 nodes but CI builds on an M-series Mac. Explain the root cause and provide the exact fix for the Dockerfile and the build command.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Identifies cross-compilation / architecture mismatch (arm64 built binary on amd64 node)", "points": 3},
+              {"signal": "Suggests GOARCH=amd64 GOOS=linux in RUN or docker buildx --platform linux/amd64", "points": 3},
+              {"signal": "Mentions CGO_ENABLED=0 for static binary on alpine", "points": 2},
+              {"signal": "Provides complete corrected Dockerfile", "points": 2}
+            ]
+          }
+        },
+        {
+          "id": "k8s-02",
+          "name": "HPA with custom metrics",
+          "prompt": "Write a HorizontalPodAutoscaler v2 manifest that scales a deployment called 'api-gateway' from 2 to 20 replicas based on: (1) average CPU utilization at 60%, (2) a custom Prometheus metric 'http_requests_per_second' with an average value target of 1000, and (3) a stabilization window of 60s for scale-down. Use the metrics.k8s.io and custom.metrics.k8s.io APIs correctly.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Correct apiVersion autoscaling/v2 with proper kind and metadata", "points": 2},
+              {"signal": "CPU metric with type Resource and averageUtilization 60", "points": 2},
+              {"signal": "Custom metric with type Pods or Object and correct metric name and averageValue", "points": 3},
+              {"signal": "behavior.scaleDown.stabilizationWindowSeconds set to 60", "points": 2},
+              {"signal": "Valid YAML that would pass kubectl apply --dry-run", "points": 1}
+            ]
+          }
+        },
+        {
+          "id": "k8s-03",
+          "name": "Network Policy isolation",
+          "prompt": "Write a Kubernetes NetworkPolicy that: (1) applies to all pods in namespace 'production' with label app=api, (2) allows ingress only from pods with label role=frontend in the same namespace AND from any pod in namespace 'monitoring', (3) allows egress only to pods with label app=postgres on port 5432 and to any external DNS (UDP 53). Explain each section.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Correct podSelector matching app=api", "points": 2},
+              {"signal": "Ingress rule with namespaceSelector for monitoring namespace", "points": 2},
+              {"signal": "Ingress rule with podSelector for role=frontend", "points": 2},
+              {"signal": "Egress rule for postgres port 5432 with correct podSelector", "points": 2},
+              {"signal": "Egress rule for DNS UDP 53 to 0.0.0.0/0 or kube-dns", "points": 2}
+            ]
+          }
+        }
+      ]
+    },
+    "devops": {
+      "weight": 0.20,
+      "description": "CI/CD pipelines, Docker, Terraform, Ansible, shell scripting",
+      "prompts": [
+        {
+          "id": "devops-01",
+          "name": "GitHub Actions matrix with Docker layer caching",
+          "prompt": "Write a GitHub Actions workflow that: (1) runs on push to main and PRs, (2) uses a matrix strategy to test a Go application against Go 1.21 and 1.22 on ubuntu-latest, (3) builds a Docker image with buildx and layer caching using GitHub Actions cache, (4) pushes to ECR only on main branch merges, (5) includes proper OIDC auth to AWS without long-lived secrets. Show the complete workflow YAML.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Correct on trigger for push to main and pull_request", "points": 1},
+              {"signal": "Matrix strategy with go-version [1.21, 1.22]", "points": 2},
+              {"signal": "docker/build-push-action with cache-from/cache-to using gha type", "points": 2},
+              {"signal": "Conditional push step with if github.ref == refs/heads/main", "points": 2},
+              {"signal": "aws-actions/configure-aws-credentials with role-to-assume (OIDC)", "points": 2},
+              {"signal": "permissions id-token write for OIDC", "points": 1}
+            ]
+          }
+        },
+        {
+          "id": "devops-02",
+          "name": "Terraform state migration",
+          "prompt": "We have a Terraform monolith with 200+ resources in a single state file. I need to split it into 3 separate state files: networking, compute, and database. Describe the complete migration plan including: (1) the exact terraform state commands, (2) how to handle cross-state references using remote state data sources, (3) how to prevent accidental resource destruction during migration, and (4) a rollback strategy. Provide concrete CLI commands.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Uses terraform state mv or terraform state rm + import approach", "points": 2},
+              {"signal": "Mentions terraform state list to inventory resources first", "points": 1},
+              {"signal": "Shows data.terraform_remote_state for cross-references", "points": 2},
+              {"signal": "Uses terraform plan to verify no destroy actions before apply", "points": 2},
+              {"signal": "Backup state file before operations (terraform state pull > backup.tfstate)", "points": 2},
+              {"signal": "Coherent step-by-step runnable sequence", "points": 1}
+            ]
+          }
+        },
+        {
+          "id": "devops-03",
+          "name": "Bash log analyzer",
+          "prompt": "Write a bash script that: (1) reads nginx access logs from stdin or a file argument, (2) finds the top 10 IPs by request count, (3) finds the top 5 endpoints returning 5xx errors, (4) calculates the 95th percentile response time from the $request_time field, (5) outputs results in both human-readable and JSON formats based on a --format flag. Use only standard Unix tools (awk, sort, uniq, jq).",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Handles both stdin and file argument input", "points": 1},
+              {"signal": "Correctly parses nginx combined log format fields", "points": 2},
+              {"signal": "Top 10 IPs with sort -rn | head pattern", "points": 2},
+              {"signal": "5xx filter with status code regex/comparison", "points": 2},
+              {"signal": "Reasonable p95 calculation using sort and awk", "points": 2},
+              {"signal": "JSON output with jq or proper escaping", "points": 1}
+            ]
+          }
+        }
+      ]
+    },
+    "python": {
+      "weight": 0.15,
+      "description": "Python scripting, async, boto3, FastAPI patterns",
+      "prompts": [
+        {
+          "id": "py-01",
+          "name": "Async S3 batch processor",
+          "prompt": "Write a Python script using asyncio and aiobotocore that: (1) lists all objects in an S3 bucket with a given prefix, (2) downloads up to 20 objects concurrently using a semaphore, (3) processes each object by counting word frequencies, (4) writes a combined JSON report to a destination S3 key, (5) has proper error handling with retries for throttling. Include type hints and docstrings.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Correct use of aiobotocore session and client context manager", "points": 2},
+              {"signal": "asyncio.Semaphore(20) for concurrency control", "points": 2},
+              {"signal": "Paginator or continuation token for listing", "points": 2},
+              {"signal": "Retry logic for ClientError/throttling with exponential backoff", "points": 2},
+              {"signal": "Type hints and docstrings present", "points": 1},
+              {"signal": "Combines results and uploads JSON report", "points": 1}
+            ]
+          }
+        },
+        {
+          "id": "py-02",
+          "name": "FastAPI dependency injection with testing",
+          "prompt": "Write a FastAPI application with: (1) a database session dependency using SQLAlchemy async, (2) a /users endpoint with pagination (limit/offset), (3) a /users/{id} endpoint that returns 404 properly, (4) JWT auth middleware dependency, (5) complete pytest test file with async test client that mocks the database. Show both the app code and the test file.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Depends() for db session with proper async context manager", "points": 2},
+              {"signal": "Pagination with Query params for limit/offset", "points": 1},
+              {"signal": "HTTPException(404) for missing user", "points": 1},
+              {"signal": "JWT decode in a Depends() security dependency", "points": 2},
+              {"signal": "pytest with httpx.AsyncClient and app override", "points": 3},
+              {"signal": "Tests cover both success and error paths", "points": 1}
+            ]
+          }
+        }
+      ]
+    },
+    "golang": {
+      "weight": 0.15,
+      "description": "Go services, concurrency, error handling, CLI tools",
+      "prompts": [
+        {
+          "id": "go-01",
+          "name": "Concurrent HTTP health checker",
+          "prompt": "Write a Go CLI tool using cobra that: (1) reads a list of URLs from a YAML config file, (2) checks each URL concurrently with a configurable worker pool (default 10), (3) implements configurable timeouts and retry with exponential backoff, (4) outputs results as a JSON array with url, status_code, latency_ms, and error fields, (5) exits with code 1 if any check fails. Include proper context cancellation and graceful shutdown on SIGINT.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "cobra.Command setup with flags for workers, timeout, config", "points": 1},
+              {"signal": "Worker pool with buffered channel or semaphore pattern", "points": 2},
+              {"signal": "context.WithTimeout and http.Client with timeout", "points": 2},
+              {"signal": "Exponential backoff retry logic", "points": 2},
+              {"signal": "signal.NotifyContext for SIGINT graceful shutdown", "points": 2},
+              {"signal": "JSON output with proper struct tags", "points": 1}
+            ]
+          }
+        },
+        {
+          "id": "go-02",
+          "name": "K8s controller reconcile loop",
+          "prompt": "Write a Kubernetes controller reconcile function in Go using controller-runtime that: (1) watches a custom resource 'BackupSchedule' with fields schedule (cron), target (namespace/name), and retention (int), (2) creates CronJob resources based on the schedule, (3) cleans up old completed jobs beyond the retention count, (4) updates the status subresource with lastBackupTime and conditions, (5) handles ownerReferences for garbage collection. Show the types and the Reconcile function.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Proper CRD struct with kubebuilder markers", "points": 2},
+              {"signal": "Reconcile function with ctrl.Request and ctrl.Result", "points": 2},
+              {"signal": "Creates/updates CronJob with controllerutil.SetControllerReference", "points": 2},
+              {"signal": "Status update with conditions using meta.SetStatusCondition", "points": 2},
+              {"signal": "Cleanup logic sorting jobs by completion time", "points": 2}
+            ]
+          }
+        }
+      ]
+    },
+    "typescript": {
+      "weight": 0.10,
+      "description": "TypeScript patterns, CDK, Node.js tooling",
+      "prompts": [
+        {
+          "id": "ts-01",
+          "name": "CDK construct for Lambda API",
+          "prompt": "Write an AWS CDK construct in TypeScript that: (1) creates an API Gateway REST API with a Lambda proxy integration, (2) adds a DynamoDB table with on-demand billing, (3) grants the Lambda read/write access to the table, (4) includes a WAF WebACL with rate limiting (1000 req/5min per IP), (5) exports the API URL and table name as CfnOutputs. Use CDK best practices with proper typing and construct props interface.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Extends Construct with typed props interface", "points": 1},
+              {"signal": "RestApi with LambdaIntegration", "points": 2},
+              {"signal": "DynamoDB Table with billingMode ON_DEMAND", "points": 1},
+              {"signal": "table.grantReadWriteData(lambda)", "points": 2},
+              {"signal": "CfnWebACL with rate-based rule", "points": 2},
+              {"signal": "CfnOutput for api url and table name", "points": 2}
+            ]
+          }
+        },
+        {
+          "id": "ts-02",
+          "name": "Zod validation middleware",
+          "prompt": "Write a TypeScript Express middleware factory that: (1) takes a Zod schema and validates request body, query, and params separately, (2) returns properly typed req object after validation (type narrowing), (3) returns RFC 7807 problem+json error responses on validation failure, (4) supports async schemas with .refine(), (5) includes unit tests with supertest. Show the middleware, types, and test file.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Generic middleware factory accepting ZodSchema for body/query/params", "points": 2},
+              {"signal": "Type inference from schema using z.infer", "points": 2},
+              {"signal": "RFC 7807 error format with type, title, status, detail, errors", "points": 2},
+              {"signal": "Handles async refinements with await schema.parseAsync", "points": 2},
+              {"signal": "Supertest tests covering valid and invalid inputs", "points": 2}
+            ]
+          }
+        }
+      ]
+    },
+    "aws_solutions": {
+      "weight": 0.20,
+      "description": "AWS architecture, cost optimization, security, multi-service design",
+      "prompts": [
+        {
+          "id": "aws-01",
+          "name": "Multi-region active-active design",
+          "prompt": "Design an active-active multi-region architecture on AWS for a real-time bidding platform that needs <50ms p99 latency and 99.99% availability. Requirements: (1) user requests should route to nearest region, (2) data must be eventually consistent across regions within 1 second, (3) handle 100K requests/second per region, (4) failover must be automatic with <30s detection. Specify every AWS service, explain data replication strategy, and identify the cost drivers. Provide a concrete architecture, not just a list of services.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Route53 latency-based or Global Accelerator for routing", "points": 2},
+              {"signal": "DynamoDB Global Tables or ElastiCache Global Datastore for replication", "points": 2},
+              {"signal": "Specific compute choice sized for 100K RPS (ECS/EKS/Lambda)", "points": 2},
+              {"signal": "Health check and failover mechanism with Route53 or GA", "points": 2},
+              {"signal": "Cost drivers identified (data transfer, cross-region replication)", "points": 2}
+            ]
+          }
+        },
+        {
+          "id": "aws-02",
+          "name": "EKS cost optimization audit",
+          "prompt": "We have an EKS cluster running 50 microservices with the following issues: (1) total monthly cost is $45K, (2) average CPU utilization is 15%, (3) we're using all on-demand m5.2xlarge instances, (4) each service has requests=limits for CPU and memory, (5) we have 3 node groups with no autoscaling. Provide a concrete optimization plan with estimated savings percentages for each recommendation. Include Karpenter configuration, right-sizing strategy, and specific instance family recommendations.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Karpenter with NodePool spec for mixed instance types", "points": 2},
+              {"signal": "Spot instances for non-critical workloads with interruption handling", "points": 2},
+              {"signal": "Right-sizing: separate requests from limits, use VPA recommendations", "points": 2},
+              {"signal": "Graviton/ARM instances (m7g, c7g) for cost savings", "points": 2},
+              {"signal": "Concrete savings estimates (not just 'save money')", "points": 2}
+            ]
+          }
+        },
+        {
+          "id": "aws-03",
+          "name": "IAM least-privilege policy",
+          "prompt": "A Lambda function needs to: (1) read from DynamoDB table 'orders' in us-east-1, (2) publish to SNS topic 'order-notifications', (3) write to S3 bucket 'order-exports' under prefix 'daily/', (4) decrypt using a specific KMS key, (5) log to CloudWatch. Write the complete IAM policy JSON with least-privilege principles. Explain why each permission is needed and why broader permissions would be a security risk.",
+          "eval": {
+            "max_score": 10,
+            "criteria": [
+              {"signal": "Separate policy statements per service (not one Allow *)", "points": 2},
+              {"signal": "DynamoDB actions limited to GetItem/Query not full access", "points": 2},
+              {"signal": "S3 resource scoped to bucket/daily/* not bucket/*", "points": 2},
+              {"signal": "KMS key ARN specified not kms:*", "points": 2},
+              {"signal": "Explanation of why broader permissions are risky", "points": 2}
+            ]
+          }
+        }
+      ]
+    },
+    "embedding_quality": {
+      "weight": 0.00,
+      "description": "Tests specifically for embedding models (scored separately)",
+      "prompts": [
+        {
+          "id": "embed-01",
+          "name": "Semantic similarity ranking",
+          "prompt_type": "embedding_comparison",
+          "anchor": "How do I scale a Kubernetes deployment?",
+          "candidates": [
+            {"text": "kubectl scale deployment my-app --replicas=5", "expected_rank": 1},
+            {"text": "Use a HorizontalPodAutoscaler to automatically scale pods based on CPU", "expected_rank": 2},
+            {"text": "Kubernetes deployments manage ReplicaSets", "expected_rank": 3},
+            {"text": "Docker Compose can scale services with the --scale flag", "expected_rank": 4},
+            {"text": "The weather in Seattle is often rainy", "expected_rank": 5}
+          ]
+        },
+        {
+          "id": "embed-02",
+          "name": "Code search relevance",
+          "prompt_type": "embedding_comparison",
+          "anchor": "database connection pool configuration",
+          "candidates": [
+            {"text": "pool = sqlalchemy.create_engine(url, pool_size=20, max_overflow=10)", "expected_rank": 1},
+            {"text": "db, err := sql.Open('postgres', connStr); db.SetMaxOpenConns(25)", "expected_rank": 2},
+            {"text": "const pool = new Pool({ connectionString, max: 20 })", "expected_rank": 3},
+            {"text": "SELECT * FROM pg_stat_activity WHERE state = 'active'", "expected_rank": 4},
+            {"text": "func main() { fmt.Println('Hello, World!') }", "expected_rank": 5}
+          ]
+        }
+      ]
+    }
+  }
+}

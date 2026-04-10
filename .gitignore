@@ -1,0 +1,65 @@
+# Generated benchmark results - contains personal system info and timestamps
+results/
+run_*/
+
+# Personal notes and inventory (not for public consumption)
+AGENTS.md
+docs/MODEL_INVENTORY.md
+
+# IDE and editor files
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Testing and development artifacts
+*.log
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.coverage
+
+# Environment and configuration
+.env
+.env.local
+.env.*.local
+
+# Ollama cache (large binary files)
+.scratch/
+
+# OS-generated metadata
+.DS_Store
+Thumbs.db
+
+# Build artifacts (if adding any build step in future)
+dist/
+build/
+*.egg-info/
+
+# Temporary files
+/tmp/
+/temp/
+*.tmp
+
+# Coverage reports
+htmlcov/
+.tox/
+.nox/
+
+# Type checking
+.mypy_cache/
+.pytype/
+.pyre/
+
+# Linting
+.ruff_cache/
+
+# Docker files (if you add containerization later)
+.docker/
+
+# CI/CD (optional - uncomment if using GitHub Actions later)
+# .github/
+# .gitlab-ci.yml
+# .travis.yml
